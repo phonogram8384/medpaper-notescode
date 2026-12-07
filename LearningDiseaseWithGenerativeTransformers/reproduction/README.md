@@ -1,0 +1,2 @@
+Because running neural networks can cause errors in RStudio, you need to run the R file from the command line. For example, in a Windows environment:
+`"C:\Program Files\R\R-4.4.1\bin\Rscript.exe" your_script.R`

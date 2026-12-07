@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Delphi-2M：用生成式 Transformer 学习疾病自然史</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f3f6f7;--card:#fff;--ink:#14232b;--mut:#5b6b73;--line:#d5dee2;--acc:#0b6b8a;--accb:#d9eef5;--hi:#b3261e;--lo:#1f7a4d;--t1:#0b6b8a;--t2:#7a5ab5;--t3:#c27a00;--t4:#8a97a0}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f1a20;--card:#17262e;--ink:#e6eef1;--mut:#9fb0b8;--line:#2c4049;--acc:#5cc0e0;--accb:#173a47;--hi:#ff8a80;--lo:#6fd3a2;--t1:#5cc0e0;--t2:#b79df0;--t3:#f0b44c;--t4:#8a97a0}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0f1a20;--card:#17262e;--ink:#e6eef1;--mut:#9fb0b8;--line:#2c4049;--acc:#5cc0e0;--accb:#173a47;--hi:#ff8a80;--lo:#6fd3a2;--t1:#5cc0e0;--t2:#b79df0;--t3:#f0b44c;--t4:#8a97a0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "PingFang SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif}
+main{max-width:1040px;margin:0 auto;padding:0 18px 60px}
+h1{font-size:clamp(26px,5vw,40px);line-height:1.25;margin:34px 0 10px;letter-spacing:.01em}
+h2{font-size:22px;margin:44px 0 6px}h3{font-size:17px;margin:0 0 6px}
+p{margin:6px 0}.mut{color:var(--mut);font-size:14px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:20px 0}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.stat b{display:block;font-size:26px;color:var(--acc);line-height:1.2}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:10px 0}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+button,select,input{font:inherit;color:inherit}
+.tab,.btn{border:1px solid var(--line);background:var(--card);padding:8px 14px;border-radius:8px;cursor:pointer}
+.tab[aria-selected=true],.btn.p{background:var(--acc);border-color:var(--acc);color:var(--bg)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.panel[hidden]{display:none}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.chip{font-size:13px;padding:3px 9px;border-radius:99px;border:1px solid currentColor;white-space:nowrap}
+.c1{color:var(--t1)}.c2{color:var(--t2)}.c3{color:var(--t3)}.c4{color:var(--t4)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+.row{display:grid;grid-template-columns:150px 1fr 92px;gap:10px;align-items:center;margin:7px 0;font-size:14px}
+.bar{height:14px;background:var(--accb);border-radius:4px;position:relative}
+.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--acc)}
+.bar i.g{background:var(--t4)}
+.f{font-family:ui-monospace,Menlo,Consolas,monospace;background:var(--accb);padding:8px 12px;border-radius:6px;font-size:14px;overflow-x:auto;margin:8px 0}
+.tool{display:grid;grid-template-columns:minmax(260px,330px) 1fr;gap:14px}
+@media(max-width:760px){.tool{grid-template-columns:1fr}.row{grid-template-columns:110px 1fr 84px}}
+label{display:block;font-size:14px;color:var(--mut);margin-top:10px}
+select,input[type=number]{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+input[type=range]{width:100%}
+.h{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:14px}.h input[type=number]{width:62px}
+.risk{cursor:pointer;padding:2px 6px;border-radius:6px;border:1px solid transparent}
+.risk:hover,.risk.sel{border-color:var(--acc);background:var(--accb)}
+.hi{color:var(--hi);font-weight:700}.lo{color:var(--lo);font-weight:700}
+.tl{border-left:3px solid var(--acc);padding-left:12px;margin:8px 0;font-size:14px}
+.warn{border-left:4px solid var(--t3);background:var(--card);padding:10px 14px;border-radius:6px;font-size:14px;margin:12px 0}
+th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);font-size:14px}table{border-collapse:collapse;width:100%}
+.tw{overflow-x:auto}
+</style></head><body><main>
+<h1>Delphi-2M：让 GPT 学会“读”一个人的病史，并预测 1,000+ 种疾病的未来</h1>
+<p>Shmatko 等，<i>Nature</i> 647, 248–256 (2025)。把大语言模型的“逐词预测”改造成“逐次诊断预测”：给定一个人到目前为止的诊断记录、性别与生活方式，模型输出此后每一种疾病（及死亡）的发生率，还能向后<b>模拟</b>出完整的健康轨迹。</p>
+<div class="stats">
+<div class="stat"><b>1,258</b>个“词元”：1,256 种 ICD-10 三位码 + 死亡 + 无事件填充等</div>
+<div class="stat"><b>2.2M</b>参数（12 层、12 头、嵌入 120）</div>
+<div class="stat"><b>0.76</b>下一事件平均 AUC，10 年后仍有 0.70</div>
+<div class="stat"><b>1.93M</b>丹麦人群外部验证，未做任何重训</div>
+</div>
+<p><a href="#tool" style="color:var(--acc)">直接跳到临床演示工具 ↓</a></p>
+
+<h2>一、建模过程</h2>
+<div class="tabs" role="tablist" id="tabs"></div>
+<div id="panels"></div>
+
+<h2 id="tool">二、临床应用演示：输入病史，看未来风险</h2>
+<div class="warn"><b>请注意：</b>本页的预测引擎是<b>示意性的简化模型</b>——基线发生率、风险倍数参考论文图表的量级手工设定（8 种疾病），并非 Delphi-2M 的真实权重，不可用于任何临床决策。它复现的是模型的<b>输入输出逻辑</b>：病史改变发生率，发生率按指数等待时间采样出轨迹。真实模型请见 github.com/gerstung-lab/delphi（权重需经 UK Biobank 受控申请）。</div>
+<div class="tool">
+<div class="card" id="inp"></div>
+<div>
+<div class="card"><h3>风险预测 <span class="mut" id="hz"></span></h3><div class="mut">蓝条＝该患者；灰条＝同年龄同性别人群平均；红线＝点击下方“计算预测区间”后的 5–95% 范围。点击一行查看“为什么”。</div><div id="res"></div></div>
+<div class="card" id="why"><h3>风险从哪来</h3><p class="mut">点击上方任一疾病。</p></div>
+<div class="card"><h3>生成未来轨迹</h3>
+<p class="mut">按论文方式：每步为所有疾病抽取指数等待时间，最短者先发生（竞争指数模型），新诊断再反馈进病史，循环到时间窗结束或死亡。</p>
+<button class="btn p" id="s1">模拟 1 条轨迹</button> <button class="btn" id="s2">计算预测区间（模拟 4,000 次）</button>
+<div id="sim"></div></div>
+</div></div>
+
+<h2>三、这项工作的亮点</h2>
+<div class="grid2">
+<div class="card"><h3>一个模型，千种疾病</h3><p>传统工具一病一模型（QRisk3、Charlson 等）。Delphi 同时给出全谱疾病的发生率，并随新记录实时更新。</p></div>
+<div class="card"><h3>输出是“率”，不只是排序</h3><p>指数等待时间头让模型给出每天的绝对发生率，校准良好，可直接换算为 1 年、5 年概率：P = 1 − exp(−λT)。</p></div>
+<div class="card"><h3>可生成、可合成</h3><p>能向前采样 20 年的疾病负担估计；仅用合成数据训练的模型 AUC 为 0.74，仅比真实数据训练低约 3 个百分点，利于隐私保护。</p></div>
+<div class="card"><h3>可解释，且坦承偏倚</h3><p>用 SHAP 量化每条既往诊断的影响（如癌症对死亡的影响缓慢衰减，脓毒症很快回落）；同时揭示 UK Biobank 的健康志愿者偏倚与数据来源缺失被模型“学走”。</p></div>
+</div>
+<p class="mut" style="margin-top:24px">内容依据论文原文整理；工具中的数值为教学示意。</p>
+</main>
+<script>
+const $=s=>document.querySelector(s),pct=x=>x<.0005?'<0.1%':(x*100).toFixed(x<.1?1:0)+'%';
+/* ---------- 建模过程 ---------- */
+const T=[
+['建模总览',`<h3>用的是什么算法？</h3>
+<div class="card" style="margin-top:0"><p><b>一句话：</b>用一种叫 <b>Transformer 的神经网络</b>（和 ChatGPT 同一类，具体是 GPT-2 的改造版），让它反复做同一件事——<b>“看到一个人到现在为止的病史，猜他下一个会得什么病、多久以后”</b>，猜错就修正，猜了几十万人、几十万轮之后，它就学会了疾病发展的规律。</p>
+<p class="mut">这属于“监督学习”：答案就在病史本身（下一次诊断实际是什么），不需要人工标注。它不是在做聚类，也不是在拟合一个预先设定的公式。</p></div>
+<h3>数据</h3>
+<div class="tw"><table><tr><th>数据集</th><th>人数</th><th>用途</th></tr>
+<tr><td>UK Biobank 训练集</td><td>402,799（80%）</td><td>让模型学习</td></tr>
+<tr><td>UK Biobank 验证集</td><td>100,639（20%）</td><td>调参数、检验是否过拟合</td></tr>
+<tr><td>UK Biobank 纵向测试</td><td>471,057（2020-07 时仍存活者）</td><td>用旧病史预测之后 1 年的新发病，模拟真实使用</td></tr>
+<tr><td>丹麦全国登记库</td><td>1,931,630（50–80 岁）</td><td>外部检验：换个国家、模型一个数字都不改</td></tr></table></div>
+<p class="mut">每人的内容：出生性别、吸烟/饮酒/BMI 三项（入组时）、每种疾病“首次诊断”的年龄，共约 1,256 种 ICD-10 三位码加死亡。</p>
+<h3>算法怎么工作：四步</h3>
+<div class="grid2">
+<div class="card"><h3>① 排成时间线</h3><p>把病史按年龄排好，每一条记录都带着“几岁时发生”。长时间没记录时，插入“这段时间没发生什么”的标记。</p></div>
+<div class="card"><h3>② 读成“病情摘要”</h3><p>神经网络逐层阅读：哪些旧诊断更重要？是多久以前的事？最后把整份病史浓缩成一组数字，代表“这个人现在的整体状态”。</p></div>
+<div class="card"><h3>③ 给每种病打风险分</h3><p>摘要与每种病各自的“模板”比对，得到约 1,250 个风险分。分越高，这种病“跑得越快”；换算后就是每年发病率。</p></div>
+<div class="card"><h3>④ 谁先到终点</h3><p>把每种病看作赛跑选手：最先到达的是下一个诊断，用时就是等待时间。反复进行就能生成整条未来轨迹。</p></div></div>
+<h3>怎么训练（学会“数字是准的”）</h3>
+<p>1. 模型开始时有约 220 万个随机数字。2. 取一位真实患者，遮住后面的病史，让模型猜“下一个诊断和发生时间”。3. 与真实情况对比，算出错多少。4. 把每个数字朝“错得更少”的方向微调一点。5. 对 40 万人重复约 20 万轮。</p>
+<p class="mut">对“哪个病先发生”和“多久后发生”同时打分，所以模型学到的不只是排序，还有<b>每年发病的绝对水平</b>。</p>
+<h3>技术参数（给技术同事）</h3>
+<div class="tw"><table><tr><th>项目</th><th>设置</th></tr>
+<tr><td>架构</td><td>GPT-2（nanoGPT 实现），12 层、12 个注意力头、嵌入 120 维，共 2.2M 参数</td></tr>
+<tr><td>相对 GPT-2 的改动</td><td>连续年龄编码；增加“到下一事件时间”输出（指数等待时间）；同一天事件互相屏蔽</td></tr>
+<tr><td>训练</td><td>Adam 优化器，200,000 次迭代，批大小 128，学习率余弦衰减</td></tr>
+<tr><td>解释方法</td><td>SHAP（遮住某条病史看预测变化）、嵌入图 UMAP、注意力图</td></tr></table></div>
+<h3>对建模的评价结果</h3>
+<div class="tw"><table><tr><th>检验</th><th>结果</th><th>怎么读</th></tr>
+<tr><td>下一个诊断的排序能力（内部验证）</td><td>平均 AUC 0.76；97% 的病种 &gt;0.5；死亡 0.97</td><td>0.5 等同猜，1.0 完美</td></tr>
+<tr><td>预测更远的未来</td><td>10 年后平均 AUC 仍有 0.70</td><td>不只抓急性期诊断</td></tr>
+<tr><td>未来 1 年新发病（纵向测试）</td><td>UKB 0.69；丹麦 0.67</td><td>换国家只小幅下降</td></tr>
+<tr><td>对比传统工具</td><td>死亡 0.81 vs Charlson 0.73；痴呆 0.82 vs UKBDRS 0.81；心血管 0.70 vs QRisk3 0.71；糖尿病 0.75 vs HbA1c 0.84</td><td>多数持平或更好；糖尿病不如单一化验</td></tr>
+<tr><td>校准（说 10% 是否真是 10%）</td><td>按 5 岁分组，预测率与观察病例数吻合</td><td>数字可当概率用</td></tr>
+<tr><td>生成未来</td><td>首年约 17% 疾病被命中，20 年后仍 &gt;14%；仅用年龄性别为 12–13%</td><td>病史确实带来额外信息</td></tr>
+<tr><td>合成数据再训练</td><td>AUC 0.74（真实数据训练约 0.77）</td><td>可部分替代个人数据，利于隐私</td></tr></table></div>
+<div class="warn">使用时请记住：模型学到的是统计规律，含有 UK Biobank 的健康志愿者偏倚和数据来源缺失；SHAP 给出的是关联，不是病因；80 岁以上数据不足。详见“4 局限”。</div>`],
+['1 数据',`<div class="grid2"><div class="card"><h3>UK Biobank（训练/内部验证）</h3><p>训练 402,799 人（80%），验证 100,639 人（20%）；2020-07-01 仍存活的 471,057 人用于纵向测试（评估 2021-07 至 2022-07 的发病，中间留 1 年空档防止泄漏）。</p><p class="mut">疾病来自自报、全科、住院、癌症与死亡登记的“首次发生”记录。</p></div>
+<div class="card"><h3>丹麦登记库（外部验证）</h3><p>1,931,630 人，50–80 岁，住院与死亡登记（1978–2016）；无生活方式信息，缺失视为不存在。<b>权重不变直接套用。</b></p></div></div>
+<h3>把一生写成“句子”</h3><p class="mut">每个元素是（年龄：词元），例如论文图 1d 的输入：</p><div class="chips"><span class="chip c3">0.0 男性</span><span class="chip c1">2.0 B01 水痘</span><span class="chip c1">3.0 L20 特应性皮炎</span><span class="chip c4">5.0 无事件</span><span class="chip c1">20.0 G43 偏头痛</span><span class="chip c1">22.0 B27 传染性单核细胞增多症</span><span class="chip c3">41.0 吸烟：低</span><span class="chip c3">41.0 BMI：中</span><span class="chip c3">41.0 饮酒：低</span><span class="chip c4">42.0 无事件</span></div>
+<p><span class="chip c1">疾病词元（预测目标）</span> <span class="chip c3">性别/生活方式（只作输入）</span> <span class="chip c4">无事件填充（平均每 5 年随机插入 1 个）</span></p>
+<p class="mut">填充词元的作用：年轻人几乎没有诊断，长时间空白会让模型看不到“年龄在增长、风险在变”；它同时让指数假设（短期内率恒定）更站得住。</p>`],
+['2 模型',`<p>以 GPT-2 为骨架，做了 <b>三处关键改动</b>：</p>
+<div class="grid2"><div class="card"><h3>① 连续年龄编码</h3><p>用正弦/余弦基函数编码“年龄（天）”，取代 GPT 的离散位置编码。</p></div>
+<div class="card"><h3>② 增加“时间到下一事件”输出头</h3><p>在“下一个是什么病”之外，用指数等待时间预测“多久之后”。</p></div>
+<div class="card"><h3>③ 同时刻掩码</h3><p>同一天记录的多个诊断彼此不可见，避免用同时发生的事件“作弊”。</p></div></div>
+<h3>竞争指数模型（核心思想）</h3>
+<div class="f">每种疾病 i 的发生率 λᵢ = exp(logitᵢ)<br>下一事件是 j 的概率 = λⱼ / Σλᵢ （即 softmax）<br>距下一事件的时间 T* ~ 指数分布，率 = Σλᵢ<br>损失 = 交叉熵（哪种病） + 指数似然（何时发生）<br>1 年内发生概率 = 1 − exp(−λ × 365.25)</div>
+<p class="mut">训练：Adam，20 万次迭代，批大小 128；参数规模扫描（486 个模型）显示该数据量下最优约 200 万参数。消融实验显示去掉指数损失或填充词元，交叉熵都会变差。</p>`],
+['3 验证',`<p>评估均按年龄、性别分层的 AUC。<b>与成熟工具对比</b>（UK Biobank 纵向测试，论文图 2f 与扩展图 4）：</p><div id="cmp"></div>
+<div class="grid2"><div class="card"><h3>时间衰减</h3><p>平均 AUC 从下一事件的 0.76 降至 10 年后的 0.70，说明不只是在抓急性期的诊断细化。</p></div>
+<div class="card"><h3>外部验证</h3><p>丹麦数据平均 AUC 0.67（UKB 纵向 0.69），各病种 AUC 的相关系数 0.76。</p></div>
+<div class="card"><h3>校准</h3><p>按 5 岁年龄段分组，预测率与观测病例数吻合。</p></div>
+<div class="card"><h3>生成能力</h3><p>从 60 岁起模拟：首年约 17% 的疾病词元被命中，20 年后仍 &gt;14%，而仅用年龄性别为 12–13%。</p></div></div>
+<p class="mut">短板：糖尿病不及单一指标 HbA1c（0.75 vs 0.84）——论文指出生物标志物对许多疾病仍不可替代，可作为后续多模态扩展方向。</p>`],
+['4 局限',`<div class="grid2"><div class="card"><h3>不朽时间偏倚</h3><p>UKB 仅招募存活的 40–70 岁者，招募前无死亡记录；80 岁以上随访不足，模型不可靠。</p></div>
+<div class="card"><h3>数据来源缺失被学走</h3><p>仅见于住院记录的病（如脓毒症），在已有其他住院记录者中预测率平均高约 10 倍（脓毒症约 8 倍）——部分是诊断路径，部分是数据采集的假象。</p></div>
+<div class="card"><h3>人群代表性</h3><p>UKB 白人、较富裕者偏多；模型复现了族裔与剥夺指数的发病率差异，应谨慎外推。</p></div>
+<div class="card"><h3>不是因果</h3><p>SHAP 揭示的是时间上的依赖关系，作者明确提醒不要据此当作可干预的因果关系。</p></div></div>
+<p>作者建议定位：<b>对现有诊断流程的补充，而非替代</b>；用于临床决策前需监管框架，用于医疗资源规划等场景要求相对更低。</p>`]];
+const tb=$('#tabs'),pn=$('#panels');
+T.forEach((t,i)=>{const b=document.createElement('button');b.className='tab';b.role='tab';b.textContent=t[0];b.onclick=()=>sel(i);tb.append(b);const d=document.createElement('div');d.className='panel card';d.innerHTML=t[1];pn.append(d)});
+function sel(i){[...tb.children].forEach((b,j)=>b.setAttribute('aria-selected',i==j));[...pn.children].forEach((p,j)=>p.hidden=i!=j)}sel(0);
+const C=[['死亡',.81,.73,'Delphi 0.81 / Charlson 0.73'],['痴呆',.82,.81,'Delphi 0.82 / UKBDRS 0.81'],['心血管病',.70,.71,'Delphi 0.70 / QRisk3 0.71'],['糖尿病',.75,.84,'Delphi 0.75 / HbA1c 0.84']];
+$('#cmp').innerHTML=C.map(c=>`<div class="row"><span>${c[0]}</span><div><div class="bar"><i style="width:${(c[1]-.4)/.6*100}%"></i></div><div class="bar" style="margin-top:3px"><i class="g" style="width:${(c[2]-.4)/.6*100}%"></i></div></div><span class="mut" style="font-size:12px">${c[3]}</span></div>`).join('')+'<p class="mut">蓝：Delphi-2M；灰：对照方法。AUC 轴从 0.4 起。</p>';
+/* ---------- 示意预测引擎 ---------- */
+const D=[{id:'death',n:'死亡',r:5e-3,k:.095,f:.65},{id:'mi',n:'心肌梗死 I21',r:1.5e-3,k:.065,f:.4},{id:'dm',n:'2 型糖尿病 E11',r:4e-3,k:.04,f:.7},{id:'dep',n:'抑郁发作 F32',r:3e-3,k:0,f:1.6},{id:'pc',n:'胰腺癌 C25',r:1e-4,k:.08,f:.8},{id:'sep',n:'脓毒症 A41',r:5e-4,k:.08,f:.7},{id:'asth',n:'哮喘 J45',r:2e-3,k:0,f:1.3},{id:'alz',n:'阿尔茨海默病 G30',r:5e-5,k:.17,f:1.1}];
+const LS={smoke:{n:'吸烟',v:['从不','偶尔','经常'],m:[{},{death:1.2,mi:1.3},{death:1.8,mi:1.8,pc:1.6,asth:1.2,dep:1.2}]},alc:{n:'饮酒',v:['少','适中','每日'],m:[{},{},{death:1.3,sep:1.3,pc:1.2,dep:1.4}]},bmi:{n:'BMI',v:['<22','22–28','>28'],m:[{death:1.1},{},{dm:2.5,mi:1.5,death:1.2}]}};
+const H=[{id:'dm',n:'2 型糖尿病',hl:99,e:{mi:2,death:1.6,alz:1.4,sep:1.5}},{id:'mi',n:'心肌梗死',hl:3,e:{mi:3,death:2.5,dm:1.3}},{id:'dep',n:'抑郁发作',hl:99,e:{dep:5,death:1.4,alz:1.8}},{id:'dig',n:'胰腺/胆道等消化系疾病',hl:99,e:{pc:4,death:1.3}},{id:'sep',n:'脓毒症',hl:.7,e:{death:3,sep:2}},{id:'pc',n:'胰腺癌',hl:3,e:{death:150}},{id:'asth',n:'哮喘',hl:99,e:{asth:3,death:1.2}}];
+const P={defaults:{sex:'M',age:60,smoke:2,alc:1,bmi:2,hz:10,h:{dm:5,dig:2}},healthy:{sex:'F',age:55,smoke:0,alc:0,bmi:1,hz:10,h:{}},sepsis:{sex:'M',age:68,smoke:1,alc:1,bmi:1,hz:5,h:{sep:.3,mi:4}}};
+let S=JSON.parse(JSON.stringify(P.defaults)),simRes=null;
+const base=(d,a,sx)=>d.r*Math.exp(d.k*(a-60))*(sx=='F'?d.f:1);
+function factors(d,hist,S){const out=[];for(const k in LS){const m=LS[k].m[S[k]][d.id];if(m)out.push([LS[k].n+'：'+LS[k].v[S[k]],m])}
+for(const h of H){if(hist[h.id]==null)continue;const m=h.e[d.id];if(m){out.push([h.n+'（'+(hist[h.id]).toFixed(1)+' 年前）',1+(m-1)*Math.pow(.5,hist[h.id]/h.hl)])}}return out}
+const rate=(d,a,hist,S)=>base(d,a,S.sex)*factors(d,hist,S).reduce((p,f)=>p*f[1],1);
+function age(h,y){const o={};for(const k in h)o[k]=h[k]+y;return o}
+function risk(d,S,hist,usebase){let L=0,dt=.25;for(let y=0;y<S.hz;y+=dt){const a=S.age+y+dt/2;L+=(usebase?base(d,a,S.sex):rate(d,a,age(hist,y+dt/2),S))*dt}return 1-Math.exp(-L)}
+/* UI */
+function ui(){const o=(a,i)=>a.map((x,j)=>`<option value="${j}" ${j==i?'selected':''}>${x}</option>`).join('');
+$('#inp').innerHTML=`<div class="tabs" style="margin:0 0 6px"><button class="btn" data-p="defaults">示例：高风险</button><button class="btn" data-p="healthy">示例：健康</button><button class="btn" data-p="sepsis">示例：近期脓毒症+心梗</button></div>
+<label>性别<select id="sx"><option value="M" ${S.sex=='M'?'selected':''}>男</option><option value="F" ${S.sex=='F'?'selected':''}>女</option></select></label>
+<label>当前年龄：<b id="av">${S.age}</b> 岁<input type="range" id="ag" min="40" max="79" value="${S.age}"></label>
+${Object.keys(LS).map(k=>`<label>${LS[k].n}<select data-k="${k}">${o(LS[k].v,S[k])}</select></label>`).join('')}
+<label>预测时间窗：<b id="hv">${S.hz}</b> 年<input type="range" id="hzr" min="1" max="20" value="${S.hz}"></label>
+<label>既往诊断（勾选并填写“几年前”）</label>${H.map(h=>`<div class="h"><input type="checkbox" data-h="${h.id}" ${S.h[h.id]!=null?'checked':''} id="c${h.id}"><label for="c${h.id}" style="margin:0;color:inherit">${h.n}</label><input type="number" min="0" max="40" step=".5" data-y="${h.id}" value="${S.h[h.id]??1}" aria-label="${h.n} 几年前"></div>`).join('')}`;
+$('#inp').querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{S=JSON.parse(JSON.stringify(P[b.dataset.p]));simRes=null;$('#sim').innerHTML='';ui();draw()});
+$('#sx').onchange=e=>{S.sex=e.target.value;chg()};$('#ag').oninput=e=>{S.age=+e.target.value;$('#av').textContent=S.age;chg()};$('#hzr').oninput=e=>{S.hz=+e.target.value;$('#hv').textContent=S.hz;chg()};
+$('#inp').querySelectorAll('[data-k]').forEach(s=>s.onchange=()=>{S[s.dataset.k]=+s.value;chg()});
+$('#inp').querySelectorAll('[data-h]').forEach(c=>c.onchange=()=>{const y=$('#inp [data-y='+c.dataset.h+']');if(c.checked)S.h[c.dataset.h]=+y.value;else delete S.h[c.dataset.h];chg()});
+$('#inp').querySelectorAll('[data-y]').forEach(y=>y.onchange=()=>{if(S.h[y.dataset.y]!=null){S.h[y.dataset.y]=+y.value;chg()}})}
+function chg(){simRes=null;$('#sim').innerHTML='';draw()}
+let cur='death';
+function draw(){$('#hz').textContent=`（未来 ${S.hz} 年，${S.age}–${S.age+S.hz} 岁）`;
+const R=D.map(d=>({d,p:risk(d,S,S.h),b:risk(d,S,{},true)})).sort((a,b)=>b.p-a.p),mx=Math.max(...R.map(r=>Math.max(r.p,r.b,simRes?simRes.hi[r.d.id]:0)))||1;
+$('#res').innerHTML=R.map(r=>{const q=r.p/r.b,c=q>=1.5?'hi':q<=.8?'lo':'';return `<div class="row risk ${r.d.id==cur?'sel':''}" data-d="${r.d.id}" tabindex="0"><span>${r.d.n}</span><div><div class="bar"><i style="width:${r.p/mx*100}%"></i>${simRes?`<span style="position:absolute;top:6px;height:2px;min-width:3px;left:${simRes.lo[r.d.id]/mx*100}%;width:${(simRes.hi[r.d.id]-simRes.lo[r.d.id])/mx*100}%;background:var(--hi)"></span>`:''}</div><div class="bar" style="margin-top:3px;height:6px"><i class="g" style="width:${r.b/mx*100}%"></i></div></div><span><b>${pct(r.p)}</b><br><span class="${c}" style="font-size:12px">×${q.toFixed(1)}</span>${simRes?`<br><span class="mut" style="font-size:12px">区间 ${pct(simRes.lo[r.d.id])}–${pct(simRes.hi[r.d.id])}</span>`:''}</span></div>`}).join('');
+document.querySelectorAll('.risk').forEach(e=>{e.onclick=()=>{cur=e.dataset.d;draw()};e.onkeydown=k=>{if(k.key=='Enter')e.click()}});
+const d=D.find(x=>x.id==cur),f=factors(d,S.h,S),b=base(d,S.age,S.sex),tot=f.reduce((p,x)=>p*x[1],1);
+$('#why').innerHTML=`<h3>${d.n}：风险从哪来</h3><p class="mut">当前年龄的瞬时发生率：基线 ${(b*100).toFixed(2)}%/年 → 个体 ${(b*tot*100).toFixed(2)}%/年（×${tot.toFixed(2)}）。类似论文图 4b 的 SHAP 分解，各因素按倍数相乘。</p>`+(f.length?f.map(x=>`<div class="row" style="grid-template-columns:1fr 70px"><span>${x[0]}</span><b class="${x[1]>1?'hi':'lo'}">×${x[1].toFixed(2)}</b></div>`).join(''):'<p>无已知修饰因素，等同人群平均。</p>')+'<p class="mut">注意：既往诊断的影响随时间衰减——癌症半衰期较长，脓毒症、心梗较短（论文图 4d）。</p>'}
+/* 生成 */
+function sim(){let a=S.age,hist={...S.h},ev=[],end=S.age+S.hz,seen=new Set(Object.keys(hist));
+while(true){const cp={};for(const k in hist)cp[k]=a-(hist.__a?.[k]??0);
+const hh={};for(const k in hist)hh[k]=hist[k]+(a-S.age);
+const w=D.map(d=>seen.has(d.id)&&d.id!='death'?0:rate(d,a,hh,S));const L=w.reduce((x,y)=>x+y,0),dt=-Math.log(1-Math.random())/L;
+if(a+dt>end)break;a+=dt;let u=Math.random()*L,i=0;while(u>w[i]){u-=w[i];i++;if(i>=w.length-1)break}
+const d=D[i];ev.push([a,d]);if(d.id=='death')break;seen.add(d.id);hist[d.id]=-(a-S.age)}
+return ev}
+$('#s1').onclick=()=>{const ev=sim();$('#sim').innerHTML=(ev.length?ev.map(e=>`<div class="tl"><b>${e[0].toFixed(1)} 岁</b>　${e[1].n}</div>`).join(''):'<p>该时间窗内未发生所列疾病。</p>')+'<p class="mut">每次点击结果不同——论文强调个体预测受随机性影响很大，应看分布而非单条轨迹。</p>'};
+$('#s2').onclick=()=>{const B=40,N=100,cnt={};D.forEach(d=>cnt[d.id]=[]);for(let b=0;b<B;b++){const c={};D.forEach(d=>c[d.id]=0);for(let i=0;i<N;i++)new Set(sim().map(e=>e[1].id)).forEach(id=>c[id]++);D.forEach(d=>cnt[d.id].push(c[d.id]/N))}simRes={n:N,lo:{},hi:{}};D.forEach(d=>{const a=cnt[d.id].sort((x,y)=>x-y);simRes.lo[d.id]=a[Math.floor(B*.05)];simRes.hi[d.id]=a[Math.ceil(B*.95)-1]});draw();const d0=D.find(x=>x.id==cur);$('#sim').innerHTML=`<p class="mut">方法：把同一位患者模拟 100 次算一个发病比例，重复 40 批，取 5%–95% 的范围。读法（以${d0.n}为例）：<b>如果有 100 位和他条件完全相同的人，未来 ${S.hz} 年发病人数大约在 ${Math.round(simRes.lo[cur]*100)}–${Math.round(simRes.hi[cur]*100)} 人之间</b>。同一个人要么发生要么不发生，所以这个范围反映的是“运气成分”，不是模型本身的不确定性。模拟中包含死亡的竞争，故比蓝条略低。</p>`};
+ui();draw();
+</script></body></html>
